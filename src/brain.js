@@ -104,6 +104,7 @@ new GLTFLoader().load(
           color: 0xc98d86,          // organic tissue tone
           roughness: 0.45,
           metalness: 0.05,
+          side: THREE.DoubleSide,  // source mesh winding is inverted from three.js convention
         })
       }
     })
