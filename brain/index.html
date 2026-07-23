@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Huzaifah Usmani — Inside the Brain</title>
+  <meta name="description" content="An interactive brain: explore Huzaifah Usmani's research, training, and experience region by region." />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Instrument+Sans:wght@400;500&family=Space+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../src/base.css">
+  <link rel="stylesheet" href="../src/brain.css">
+</head>
+<body>
+  <div class="scene" id="scene"></div>
+  <div class="vignette"></div>
+
+  <a class="brand" href="/brain/">Huzaifah Usmani<small>a mind, mapped</small></a>
+
+  <div class="top-right">
+    <a class="pill pill--solid" href="/Huzaifah-Usmani-CV.pdf" target="_blank" rel="noopener">CV</a>
+    <a class="pill" href="mailto:huzaifah.usmani@gmail.com">Email</a>
+  </div>
+
+  <div class="intro" id="intro">
+    <div class="sub">Huzaifah Usmani · Computational Psychiatry</div>
+    <h1>Every mind is<br>a working system.</h1>
+    <div class="sub" style="letter-spacing:2px; text-transform:none; font-size:13px;">
+      This one is mine — mapped region by region.
+    </div>
+    <div class="loader-bar"><i id="loadbar"></i></div>
+    <button class="pill enter" id="enter" style="display:none;">Enter the brain</button>
+  </div>
+
+  <div class="hint" id="hint">Drag to rotate · Click a region to explore</div>
+
+  <aside class="panel" id="panel" aria-live="polite">
+    <button class="close" id="close">Close ✕</button>
+    <div class="eyebrow" id="p-eyebrow"></div>
+    <h2 id="p-title"></h2>
+    <div class="role" id="p-role"></div>
+    <div class="body" id="p-body"></div>
+    <div class="nav">
+      <button id="prev">← Prev region</button>
+      <button id="next">Next region →</button>
+    </div>
+  </aside>
+
+  <script type="module" src="../src/brain.js"></script>
+</body>
+</html>

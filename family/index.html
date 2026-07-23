@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Huzaifah Usmani — The Family System</title>
+  <meta name="description" content="A genogram of Huzaifah Usmani: research, training, and experience mapped as a family system." />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Caveat:wght@500&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../src/base.css">
+  <link rel="stylesheet" href="../src/family.css">
+</head>
+<body>
+  <div class="paper-grain"></div>
+
+  <a class="brand" href="/family/">Huzaifah Usmani<small>a family system, mapped</small></a>
+
+  <div class="top-right">
+    <a class="pill pill--solid" href="/Huzaifah-Usmani-CV.pdf" target="_blank" rel="noopener">CV</a>
+    <a class="pill" href="mailto:huzaifah.usmani@gmail.com">Email</a>
+  </div>
+
+  <div class="intro" id="intro">
+    <div class="sub">Huzaifah Usmani · Family Systems Research</div>
+    <h1>No one develops<br>in isolation.</h1>
+    <div class="sub" style="letter-spacing:2px; text-transform:none; font-size:14px; font-family:var(--font-body); font-style:italic;">
+      So here I am — drawn as a genogram, the way family researchers map a system.
+    </div>
+    <button class="pill enter" id="enter">Open the genogram</button>
+  </div>
+
+  <main class="scene" id="scene">
+    <svg id="genogram" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid meet" aria-label="Interactive genogram"></svg>
+  </main>
+
+  <div class="legend" id="legend">
+    <div class="legend-title">Genogram key</div>
+    <div><svg width="14" height="14"><rect x="2" y="2" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.4"/></svg> male</div>
+    <div><svg width="14" height="14"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg> female</div>
+    <div><svg width="16" height="14"><rect x="1.5" y="1.5" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="3.8" y="3.8" width="6.4" height="6.4" fill="none" stroke="currentColor" stroke-width="1.2"/></svg> index person</div>
+  </div>
+
+  <div class="hint" id="hint">Click a family member to read their part of the story</div>
+
+  <aside class="panel" id="panel" aria-live="polite">
+    <button class="close" id="close">Close ✕</button>
+    <div class="eyebrow" id="p-eyebrow"></div>
+    <h2 id="p-title"></h2>
+    <div class="role" id="p-role"></div>
+    <div class="body" id="p-body"></div>
+    <div class="nav">
+      <button id="prev">← Previous</button>
+      <button id="next">Next →</button>
+    </div>
+  </aside>
+
+  <script type="module" src="../src/family.js"></script>
+</body>
+</html>

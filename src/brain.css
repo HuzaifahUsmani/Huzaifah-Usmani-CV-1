@@ -1,0 +1,44 @@
+/* Brain page: dark neural observatory */
+:root {
+  --bg: #06080f;
+  --fg: #eaf0ff;
+  --muted: #8b96ad;
+  --accent: #58e0d6;
+  --accent-2: #ffb454;
+  --panel-bg: rgba(8, 12, 22, 0.86);
+  --panel-border: rgba(88, 224, 214, 0.18);
+}
+
+.vignette {
+  position: fixed; inset: 0; z-index: 5; pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 42%, transparent 46%, rgba(3, 5, 10, 0.55) 100%);
+}
+
+/* region labels rendered by CSS2DRenderer */
+.region-label {
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: 2px;
+  text-transform: uppercase; color: var(--fg);
+  cursor: pointer; pointer-events: auto; user-select: none;
+  padding: 6px 2px; white-space: nowrap;
+  text-shadow: 0 2px 12px rgba(0,0,0,.9);
+  transition: color .25s, opacity .4s;
+  opacity: 0.85;
+}
+.region-label small {
+  display: block; font-size: 9px; letter-spacing: 1.5px;
+  color: var(--muted); text-transform: none;
+}
+.region-label:hover, .region-label.active { color: var(--accent); opacity: 1; }
+.region-label::before {
+  content: ''; display: inline-block; width: 7px; height: 7px;
+  border-radius: 50%; background: var(--accent);
+  margin-right: 8px; vertical-align: 1px;
+  box-shadow: 0 0 12px var(--accent);
+  animation: pulse 2.6s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 6px var(--accent); opacity: .8; }
+  50% { box-shadow: 0 0 16px var(--accent); opacity: 1; }
+}
+.labels-dim .region-label:not(.active) { opacity: .15; pointer-events: none; }
