@@ -125,6 +125,7 @@ const innerMat = new THREE.MeshPhysicalMaterial({ color: 0xd7a53a, roughness: 0.
 const doorWoodMat = new THREE.MeshStandardMaterial({ color: 0x5c3d24, roughness: 0.55, metalness: 0.08 })
 const doorKnobMat = new THREE.MeshStandardMaterial({ color: 0xd7a53a, roughness: 0.25, metalness: 0.85 })
 const silhouetteMat = new THREE.MeshStandardMaterial({ color: 0x2b2118, roughness: 0.6, metalness: 0.1 })
+const selfMat = new THREE.MeshStandardMaterial({ color: 0xb5842e, roughness: 0.5, metalness: 0.35 }) // gold accent — marks "this is also you"
 const tubeMatBase = () => new THREE.MeshStandardMaterial({ color: 0x9c8062, roughness: 0.5, metalness: 0.35, emissive: 0x000000 })
 const tubeMatActiveColor = new THREE.Color(0xa63a2b)
 const pulseMat = new THREE.MeshBasicMaterial({ color: 0xffd479 })
@@ -142,12 +143,47 @@ function shoulderShape(s) {
   sh.lineTo(-w / 2, 0)
   return sh
 }
-function addSilhouette(parent, size, faceZ) {
-  const head = new THREE.Mesh(new THREE.ShapeGeometry(headShape(size * 0.17)), silhouetteMat)
+function addSilhouette(parent, size, faceZ, mat = silhouetteMat) {
+  const head = new THREE.Mesh(new THREE.ShapeGeometry(headShape(size * 0.17)), mat)
   head.position.set(0, size * 0.2, faceZ)
-  const shoulders = new THREE.Mesh(new THREE.ShapeGeometry(shoulderShape(size * 0.62)), silhouetteMat)
+  const shoulders = new THREE.Mesh(new THREE.ShapeGeometry(shoulderShape(size * 0.62)), mat)
   shoulders.position.set(0, -size * 0.32, faceZ)
   parent.add(head, shoulders)
+}
+
+// mortarboard: flattened diamond board + band + button + tassel — reads as "academic" at a glance
+function boardShape(s) {
+  const sh = new THREE.Shape()
+  sh.moveTo(0, s * 0.5)
+  sh.lineTo(s * 0.62, s * 0.06)
+  sh.lineTo(0, -s * 0.18)
+  sh.lineTo(-s * 0.62, s * 0.06)
+  sh.closePath()
+  return sh
+}
+function bandShape(s) {
+  const w = s * 0.46, h = s * 0.3
+  const sh = new THREE.Shape()
+  sh.moveTo(-w / 2, -s * 0.18)
+  sh.lineTo(w / 2, -s * 0.18)
+  sh.lineTo(w * 0.34, -s * 0.18 - h)
+  sh.lineTo(-w * 0.34, -s * 0.18 - h)
+  sh.closePath()
+  return sh
+}
+function addGradCap(parent, size, faceZ, mat = silhouetteMat) {
+  const board = new THREE.Mesh(new THREE.ShapeGeometry(boardShape(size * 0.66)), mat)
+  board.position.set(0, size * 0.28, faceZ)
+  const band = new THREE.Mesh(new THREE.ShapeGeometry(bandShape(size * 0.66)), mat)
+  band.position.set(0, size * 0.28, faceZ)
+  const button = new THREE.Mesh(new THREE.CircleGeometry(size * 0.045, 16), mat)
+  button.position.set(0, size * 0.38, faceZ + 0.001)
+  const tassel = new THREE.Mesh(new THREE.PlaneGeometry(size * 0.05, size * 0.4), mat)
+  tassel.position.set(size * 0.28, size * 0.16, faceZ + 0.001)
+  tassel.rotation.z = -0.35
+  const knot = new THREE.Mesh(new THREE.CircleGeometry(size * 0.045, 12), mat)
+  knot.position.set(size * 0.38, -0.02, faceZ + 0.001)
+  parent.add(board, band, button, tassel, knot)
 }
 
 // ---------- build nodes ----------
@@ -166,13 +202,14 @@ for (const sec of sections) {
     const m = new THREE.Mesh(new RoundedBoxGeometry(n.size * 2, n.size * 2, DEPTH, 4, n.size * 0.08), plaqueMat)
     m.castShadow = true; m.receiveShadow = true
     g.add(m)
-    addSilhouette(g, n.size, DEPTH / 2 + 0.002)
+    addSilhouette(g, n.size, DEPTH / 2 + 0.002, sec.id === 'story' ? selfMat : silhouetteMat)
   } else if (n.shape === 'circle') {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(n.size, n.size, DEPTH, 48), plaqueMat)
     m.rotation.x = Math.PI / 2
     m.castShadow = true; m.receiveShadow = true
     g.add(m)
-    addSilhouette(g, n.size, DEPTH / 2 + 0.002)
+    if (sec.id === 'academics') addGradCap(g, n.size, DEPTH / 2 + 0.002)
+    else addSilhouette(g, n.size, DEPTH / 2 + 0.002)
   } else if (n.shape === 'index') {
     const outer = new THREE.Mesh(new RoundedBoxGeometry(n.size * 2, n.size * 2, DEPTH, 4, n.size * 0.08), plaqueMat)
     outer.castShadow = true; outer.receiveShadow = true
