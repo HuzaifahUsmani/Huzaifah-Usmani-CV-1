@@ -1,5 +1,4 @@
 node_modules/
 dist/
 .DS_Store
-# CV held out of the public repo until personal data (passport no., home address) is redacted
-public/Huzaifah-Usmani-CV.pdf
+.vercel

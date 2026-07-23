@@ -90,9 +90,9 @@ new GLTFLoader().load(
     const box = new THREE.Box3().setFromObject(model)
     const size = box.getSize(new THREE.Vector3())
     const center = box.getCenter(new THREE.Vector3())
-    model.position.sub(center)
     const s = 2.2 / Math.max(size.x, size.y, size.z)
     model.scale.setScalar(s)
+    model.position.sub(center.multiplyScalar(s)) // translation isn't scaled by the object's own `scale`, so center must be pre-scaled to land at the origin
     halfExtents = size.multiplyScalar(s / 2)
 
     model.traverse((o) => {

@@ -26,7 +26,7 @@ const DASHED = [
 ]
 
 const ANNOTS = [
-  { x: 340, y: 92,  text: 'where the education ethos began', delay: 2.4 },
+  { x: 210, y: 44,  text: 'where the education ethos began', delay: 2.4 },
   { x: 878, y: 356, text: 'my thesis — 303 mothers', delay: 2.6 },
   { x: 452, y: 726, text: 'me — and where this line is heading', delay: 2.8 },
   { x: 1010, y: 712, text: 'your lab could be next on this map', delay: 3.1 },
