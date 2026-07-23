@@ -1,133 +1,308 @@
+import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js'
 import { sections } from './content.js'
 
-// ---------- genogram layout (viewBox 1200x800) ----------
+// ---------- genogram layout ----------
 // Standard notation: squares = male, circles = female, doubled square = index person.
-// Couple lines join spouses; descent lines drop to children.
+// Generations sit at increasing z — grandparents furthest back, you closest to camera.
 const NODES = {
-  story:      { x: 440, y: 150, shape: 'square', size: 46 },   // grandfather
-  academics:  { x: 760, y: 150, shape: 'circle', size: 46 },   // grandmother
-  experience: { x: 440, y: 390, shape: 'square', size: 46 },   // father
-  thesis:     { x: 760, y: 390, shape: 'circle', size: 46 },   // mother
-  research:   { x: 520, y: 630, shape: 'index',  size: 52 },   // Huzaifah — index person
-  skills:     { x: 720, y: 630, shape: 'square', size: 40 },   // sibling
-  contact:    { x: 1010, y: 630, shape: 'door',  size: 46 },   // the open door
+  story:      { pos: [-1.35,  0.85, -1.30], shape: 'square', size: 0.32 },  // grandfather
+  academics:  { pos: [ 1.35,  0.85, -1.30], shape: 'circle', size: 0.32 },  // grandmother
+  experience: { pos: [-1.35, -0.05, -0.45], shape: 'square', size: 0.32 },  // father
+  thesis:     { pos: [ 1.35, -0.05, -0.45], shape: 'circle', size: 0.32 },  // mother
+  research:   { pos: [-0.95, -0.95,  0.45], shape: 'index',  size: 0.36, labelDy: 0.56 },  // Huzaifah — index person
+  skills:     { pos: [ 0.55, -0.95,  0.45], shape: 'square', size: 0.25, labelDy: 0.42 },  // sibling
+  contact:    { pos: [ 2.45, -0.95,  0.45], shape: 'door',   size: 0.30 },  // the open door
 }
+const DEPTH = 0.09
 
-// couple + descent lines, drawn in order with stagger
-const LINES = [
-  { d: 'M 486 150 L 714 150', delay: 0.2 },                        // gen-1 couple
-  { d: 'M 600 150 L 600 260 L 440 260 L 440 344', delay: 0.55 },   // descent to father
-  { d: 'M 486 390 L 714 390', delay: 0.9 },                        // gen-2 couple
-  { d: 'M 600 390 L 600 500 L 520 500 L 520 578', delay: 1.25 },   // descent to index
-  { d: 'M 600 500 L 720 500 L 720 590', delay: 1.45 },             // descent to sibling
-]
-const DASHED = [
-  { d: 'M 572 630 L 958 630', delay: 2.2 },                        // index → open door
-]
-
-const ANNOTS = [
-  { x: 210, y: 44,  text: 'where the education ethos began', delay: 2.4 },
-  { x: 878, y: 356, text: 'my thesis — 303 mothers', delay: 2.6 },
-  { x: 452, y: 726, text: 'me — and where this line is heading', delay: 2.8 },
-  { x: 1010, y: 712, text: 'your lab could be next on this map', delay: 3.1 },
+// relationship edges. `touches` = every person a click on this node should light up for.
+const EDGES = [
+  { id: 'couple-1', touches: ['story', 'academics'],
+    points: [[-1.35, 0.85, -1.30], [1.35, 0.85, -1.30]] },
+  { id: 'descent-experience', touches: ['story', 'academics', 'experience'],
+    points: [[0, 0.85, -1.30], [-0.55, 0.35, -0.90], [-1.35, -0.05, -0.45]] },
+  { id: 'couple-2', touches: ['experience', 'thesis'],
+    points: [[-1.35, -0.05, -0.45], [1.35, -0.05, -0.45]] },
+  { id: 'descent-research', touches: ['experience', 'thesis', 'research'],
+    points: [[0, -0.05, -0.45], [-0.6, -0.5, -0.05], [-0.95, -0.95, 0.45]] },
+  { id: 'descent-skills', touches: ['experience', 'thesis', 'skills'],
+    points: [[0, -0.05, -0.45], [0.3, -0.5, -0.05], [0.55, -0.95, 0.45]] },
+  { id: 'reach-contact', touches: ['research', 'contact'], dashed: true,
+    points: [[-0.95, -0.95, 0.45], [0.75, -1.25, 0.7], [2.45, -0.95, 0.45]] },
 ]
 
-const svg = document.getElementById('genogram')
-const NS = 'http://www.w3.org/2000/svg'
-const HOME_VB = [0, 0, 1200, 800]
+const ANCHORS = {}
+for (const [id, n] of Object.entries(NODES)) {
+  const [x, y, z] = n.pos
+  ANCHORS[id] = { cam: [x * 0.35, y + 0.3, z + 2.0], target: [x, y, z] }
+}
+const CAM_HOME = new THREE.Vector3(0, 0.1, 4.8)
+const TARGET_HOME = new THREE.Vector3(0, -0.2, -0.4)
 
-function el(tag, attrs = {}, parent = svg) {
-  const n = document.createElementNS(NS, tag)
-  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v)
-  parent.appendChild(n)
-  return n
+// ---------- scene ----------
+const container = document.getElementById('scene')
+const scene = new THREE.Scene()
+scene.background = new THREE.Color(0xece0c8)
+scene.fog = new THREE.Fog(0xece0c8, 3.5, 8)
+
+const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 30)
+camera.position.copy(CAM_HOME)
+
+const renderer = new THREE.WebGLRenderer({ antialias: true })
+renderer.setSize(innerWidth, innerHeight)
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFSoftShadowMap
+renderer.toneMapping = THREE.ACESFilmicToneMapping
+renderer.toneMappingExposure = 1.05
+container.appendChild(renderer.domElement)
+
+const labelRenderer = new CSS2DRenderer()
+labelRenderer.setSize(innerWidth, innerHeight)
+labelRenderer.domElement.style.position = 'fixed'
+labelRenderer.domElement.style.top = '0'
+labelRenderer.domElement.style.pointerEvents = 'none'
+labelRenderer.domElement.style.zIndex = '10'
+document.body.appendChild(labelRenderer.domElement)
+
+// warm "archive case" lighting
+scene.add(new THREE.HemisphereLight(0xfff1d9, 0x2b2118, 0.55))
+scene.add(new THREE.AmbientLight(0xffffff, 0.18))
+const key = new THREE.DirectionalLight(0xffe3b0, 1.5)
+key.position.set(2.2, 3.2, 2.6)
+key.castShadow = true
+key.shadow.mapSize.set(1024, 1024)
+key.shadow.camera.left = -3; key.shadow.camera.right = 3
+key.shadow.camera.top = 3; key.shadow.camera.bottom = -3
+key.shadow.camera.near = 0.5; key.shadow.camera.far = 8
+scene.add(key)
+const fill = new THREE.DirectionalLight(0xfff8ec, 0.45)
+fill.position.set(-3, 1, -1.5)
+scene.add(fill)
+
+// tabletop the family sits on — grounds the scene, catches soft shadows
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(9, 9),
+  new THREE.MeshStandardMaterial({ color: 0xe4d5b8, roughness: 0.95 }),
+)
+ground.rotation.x = -Math.PI / 2
+ground.position.set(0, -1.35, -0.5)
+ground.receiveShadow = true
+scene.add(ground)
+
+// drifting dust motes — same ambient-particle trick as the brain page
+{
+  const n = 220
+  const geo = new THREE.BufferGeometry()
+  const pos = new Float32Array(n * 3)
+  for (let i = 0; i < n * 3; i++) pos[i] = (Math.random() - 0.5) * 7
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  const mat = new THREE.PointsMaterial({
+    color: 0xfff1d9, size: 0.012, transparent: true, opacity: 0.35,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  })
+  const pts = new THREE.Points(geo, mat)
+  pts.name = 'motes'
+  scene.add(pts)
 }
 
-// ---------- draw lines ----------
-for (const l of LINES) {
-  const p = el('path', { d: l.d, class: 'geno-line' })
-  const len = p.getTotalLength()
-  p.style.setProperty('--len', len)
-  p.style.setProperty('--d', `${l.delay}s`)
+const controls = new OrbitControls(camera, renderer.domElement)
+controls.enableDamping = true
+controls.dampingFactor = 0.06
+controls.enablePan = false
+controls.minDistance = 1.5
+controls.maxDistance = 6.5
+controls.autoRotate = true
+controls.autoRotateSpeed = 0.5
+controls.target.copy(TARGET_HOME)
+
+// ---------- materials ----------
+const plaqueMat = new THREE.MeshPhysicalMaterial({ color: 0x8a5a34, roughness: 0.55, metalness: 0.4, clearcoat: 0.06 })
+const innerMat = new THREE.MeshPhysicalMaterial({ color: 0xd7a53a, roughness: 0.4, metalness: 0.55, clearcoat: 0.1 })
+const doorWoodMat = new THREE.MeshStandardMaterial({ color: 0x5c3d24, roughness: 0.55, metalness: 0.08 })
+const doorKnobMat = new THREE.MeshStandardMaterial({ color: 0xd7a53a, roughness: 0.25, metalness: 0.85 })
+const silhouetteMat = new THREE.MeshStandardMaterial({ color: 0x2b2118, roughness: 0.6, metalness: 0.1 })
+const tubeMatBase = () => new THREE.MeshStandardMaterial({ color: 0x9c8062, roughness: 0.5, metalness: 0.35, emissive: 0x000000 })
+const tubeMatActiveColor = new THREE.Color(0xa63a2b)
+const pulseMat = new THREE.MeshBasicMaterial({ color: 0xffd479 })
+
+function headShape(r) {
+  const s = new THREE.Shape()
+  s.absarc(0, 0, r, 0, Math.PI * 2, false)
+  return s
 }
-for (const l of DASHED) {
-  const p = el('path', { d: l.d, class: 'geno-line geno-line--dashed' })
-  p.style.animationDelay = `${l.delay}s`
+function shoulderShape(s) {
+  const w = s * 0.62
+  const sh = new THREE.Shape()
+  sh.moveTo(-w / 2, 0)
+  sh.bezierCurveTo(-w * 0.4, s * 0.5, w * 0.4, s * 0.5, w / 2, 0)
+  sh.lineTo(-w / 2, 0)
+  return sh
+}
+function addSilhouette(parent, size, faceZ) {
+  const head = new THREE.Mesh(new THREE.ShapeGeometry(headShape(size * 0.17)), silhouetteMat)
+  head.position.set(0, size * 0.2, faceZ)
+  const shoulders = new THREE.Mesh(new THREE.ShapeGeometry(shoulderShape(size * 0.62)), silhouetteMat)
+  shoulders.position.set(0, -size * 0.32, faceZ)
+  parent.add(head, shoulders)
 }
 
-// ---------- silhouettes (abstract head + shoulders) ----------
-function silhouette(cx, cy, s) {
-  // head circle + shoulder arc, scaled to node size s
-  return `M ${cx} ${cy - s * 0.18}
-          a ${s * 0.16} ${s * 0.16} 0 1 1 0.01 0 Z
-          M ${cx - s * 0.30} ${cy + s * 0.34}
-          C ${cx - s * 0.24} ${cy + s * 0.02}, ${cx + s * 0.24} ${cy + s * 0.02}, ${cx + s * 0.30} ${cy + s * 0.34} Z`
-}
+// ---------- build nodes ----------
+const familyGroup = new THREE.Group()
+scene.add(familyGroup)
+const hotspots = []
 
-// door glyph for contact
-function doorPath(cx, cy, s) {
-  const w = s * 0.62, h = s * 0.92
-  return `M ${cx - w / 2} ${cy + h / 2} L ${cx - w / 2} ${cy - h / 2}
-          L ${cx + w / 2} ${cy - h / 2} L ${cx + w / 2} ${cy + h / 2} Z
-          M ${cx + w / 6} ${cy} a ${s * 0.045} ${s * 0.045} 0 1 1 0.01 0`
-}
-
-// ---------- draw nodes ----------
-let delayBase = 0.4
 for (const sec of sections) {
   const n = NODES[sec.id]
   if (!n) continue
-  const g = el('g', { class: 'geno-node', 'data-id': sec.id, tabindex: 0, role: 'button' })
-  g.style.setProperty('--d', `${delayBase}s`)
-  delayBase += 0.28
+  const [x, y, z] = n.pos
+  const g = new THREE.Group()
+  g.position.set(x, y, z)
 
-  const { x, y, size: s } = n
   if (n.shape === 'square') {
-    el('rect', { x: x - s, y: y - s, width: s * 2, height: s * 2, class: 'shape' }, g)
+    const m = new THREE.Mesh(new RoundedBoxGeometry(n.size * 2, n.size * 2, DEPTH, 4, n.size * 0.08), plaqueMat)
+    m.castShadow = true; m.receiveShadow = true
+    g.add(m)
+    addSilhouette(g, n.size, DEPTH / 2 + 0.002)
   } else if (n.shape === 'circle') {
-    el('circle', { cx: x, cy: y, r: s, class: 'shape' }, g)
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(n.size, n.size, DEPTH, 48), plaqueMat)
+    m.rotation.x = Math.PI / 2
+    m.castShadow = true; m.receiveShadow = true
+    g.add(m)
+    addSilhouette(g, n.size, DEPTH / 2 + 0.002)
   } else if (n.shape === 'index') {
-    el('rect', { x: x - s, y: y - s, width: s * 2, height: s * 2, class: 'shape' }, g)
-    el('rect', { x: x - s + 7, y: y - s + 7, width: s * 2 - 14, height: s * 2 - 14, class: 'shape' }, g)
+    const outer = new THREE.Mesh(new RoundedBoxGeometry(n.size * 2, n.size * 2, DEPTH, 4, n.size * 0.08), plaqueMat)
+    outer.castShadow = true; outer.receiveShadow = true
+    const innerSize = n.size * 0.66
+    const innerDepth = 0.07
+    const innerZ = DEPTH / 2 + innerDepth / 2 + 0.03
+    const inner = new THREE.Mesh(new RoundedBoxGeometry(innerSize * 2, innerSize * 2, innerDepth, 4, innerSize * 0.09), innerMat)
+    inner.position.set(0, 0, innerZ)
+    inner.castShadow = true; inner.receiveShadow = true
+    g.add(outer, inner)
+    addSilhouette(g, innerSize, innerZ + innerDepth / 2 + 0.002)
   } else if (n.shape === 'door') {
-    el('path', { d: doorPath(x, y, s * 1.6), class: 'shape', 'stroke-linejoin': 'round' }, g)
-  }
-  if (n.shape !== 'door') {
-    el('path', { d: silhouette(x, y - 2, s * 1.5), class: 'silhouette' }, g)
+    const w = n.size * 1.15, h = n.size * 1.7, d = DEPTH * 1.5
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), doorWoodMat)
+    slab.castShadow = true; slab.receiveShadow = true
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(n.size * 0.06, 16, 16), doorKnobMat)
+    knob.position.set(w * 0.28, 0, d / 2 + 0.03)
+    knob.castShadow = true
+    g.add(slab, knob)
   }
 
-  const kin = el('text', { x, y: y - n.size - 16, class: 'kin' }, g)
-  kin.textContent = sec.familyLabel
-  const name = el('text', { x, y: y + n.size + 24, class: 'name' }, g)
-  name.textContent = sec.title
+  familyGroup.add(g)
 
-  g.addEventListener('click', () => openSection(sec.id))
-  g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSection(sec.id) } })
+  // click target — slightly larger than the node, invisible
+  const hit = new THREE.Mesh(
+    new THREE.SphereGeometry(n.size * 1.3, 12, 12),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  )
+  hit.position.set(x, y, z)
+  hit.userData.id = sec.id
+  familyGroup.add(hit)
+  hotspots.push(hit)
+
+  // label
+  const el = document.createElement('div')
+  el.className = 'region-label'
+  el.dataset.id = sec.id
+  el.tabIndex = 0
+  el.setAttribute('role', 'button')
+  el.innerHTML = `${sec.familyLabel}<small>${sec.title}</small>`
+  el.addEventListener('click', () => openSection(sec.id))
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSection(sec.id) } })
+  const label = new CSS2DObject(el)
+  label.position.set(x, y + (n.labelDy ?? n.size + 0.22), z)
+  familyGroup.add(label)
 }
 
-// hand annotations
-for (const a of ANNOTS) {
-  const t = el('text', { x: a.x, y: a.y, class: 'geno-annot', 'text-anchor': 'middle' })
-  t.style.animationDelay = `${a.delay}s`
-  t.textContent = a.text
+// ---------- build edges ----------
+const edgeMeshes = {} // id -> { curve, base: Mesh|Group, mat }
+for (const e of EDGES) {
+  const pts = e.points.map((p) => new THREE.Vector3(...p))
+  const curve = pts.length > 2 ? new THREE.CatmullRomCurve3(pts) : new THREE.LineCurve3(pts[0], pts[1])
+  if (e.dashed) {
+    const group = new THREE.Group()
+    const mat = tubeMatBase()
+    const total = curve.getLength()
+    const dash = 0.05, gap = 0.045
+    let d = 0
+    while (d < total) {
+      const t0 = d / total, t1 = Math.min(d + dash, total) / total
+      const seg = new THREE.LineCurve3(curve.getPointAt(t0), curve.getPointAt(t1))
+      const geo = new THREE.TubeGeometry(seg, 1, 0.009, 8, false)
+      group.add(new THREE.Mesh(geo, mat))
+      d += dash + gap
+    }
+    familyGroup.add(group)
+    edgeMeshes[e.id] = { curve, base: group, mat }
+  } else {
+    const mat = tubeMatBase()
+    const geo = new THREE.TubeGeometry(curve, 48, 0.014, 8, false)
+    const mesh = new THREE.Mesh(geo, mat)
+    mesh.castShadow = true
+    familyGroup.add(mesh)
+    edgeMeshes[e.id] = { curve, base: mesh, mat }
+  }
 }
 
-// ---------- viewBox camera (tiny tween) ----------
-// ponytail: rAF viewBox tween instead of a camera lib — fine at this scale
+// ---------- relationship pulses ----------
+let activePulses = []
+function clearPulses() {
+  activePulses.forEach((p) => familyGroup.remove(p.mesh))
+  activePulses = []
+  for (const e of EDGES) {
+    const { mat } = edgeMeshes[e.id]
+    mat.color.set(0x9c8062)
+    mat.emissive.set(0x000000)
+  }
+}
+function spawnPulses(id) {
+  clearPulses()
+  const edges = EDGES.filter((e) => e.touches.includes(id))
+  for (const e of edges) {
+    const { curve, mat } = edgeMeshes[e.id]
+    mat.color.copy(tubeMatActiveColor)
+    mat.emissive.copy(tubeMatActiveColor)
+    mat.emissiveIntensity = 0.35
+    for (let i = 0; i < 2; i++) {
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 12), pulseMat)
+      mesh.userData = { curve, t: i * 0.5, speed: 0.22 }
+      familyGroup.add(mesh)
+      activePulses.push({ mesh, ...mesh.userData })
+    }
+  }
+}
+
+// ---------- intro ----------
+const intro = document.getElementById('intro')
+document.getElementById('enter').addEventListener('click', () => {
+  intro.classList.add('hidden')
+  const id = location.hash.slice(1)
+  if (ANCHORS[id]) setTimeout(() => openSection(id), 900)
+})
+
+// ---------- camera tween (same tiny tween as the brain page) ----------
 let tween = null
-function flyTo(vb, dur = 1.1) {
-  const from = svg.getAttribute('viewBox').split(' ').map(Number)
-  tween = { t: 0, dur, from, to: vb, start: performance.now() }
-  requestAnimationFrame(stepTween)
+function flyTo(camPos, targetPos, dur = 1.6) {
+  tween = {
+    t: 0, dur,
+    c0: camera.position.clone(), c1: camPos.clone(),
+    l0: controls.target.clone(), l1: targetPos.clone(),
+  }
 }
 function easeInOut(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2 }
-function stepTween(now) {
+function stepTween(dt) {
   if (!tween) return
-  const k = easeInOut(Math.min((now - tween.start) / (tween.dur * 1000), 1))
-  const vb = tween.from.map((f, i) => f + (tween.to[i] - f) * k)
-  svg.setAttribute('viewBox', vb.join(' '))
-  if (k < 1) requestAnimationFrame(stepTween)
-  else tween = null
+  tween.t += dt / tween.dur
+  const k = easeInOut(Math.min(tween.t, 1))
+  camera.position.lerpVectors(tween.c0, tween.c1, k)
+  controls.target.lerpVectors(tween.l0, tween.l1, k)
+  if (tween.t >= 1) tween = null
 }
 
 // ---------- panel ----------
@@ -140,19 +315,19 @@ function openSection(id) {
   if (idx === -1) return
   current = idx
   const sec = sections[idx]
-  const n = NODES[id]
-  // zoom: window ~560 wide centered on node, shifted left so panel doesn't cover it
-  const w = 560, h = w * 800 / 1200
-  flyTo([n.x - w * 0.38, n.y - h / 2, w, h])
+  const a = ANCHORS[id]
+  controls.autoRotate = false
+  flyTo(new THREE.Vector3(...a.cam), new THREE.Vector3(...a.target))
   document.getElementById('p-eyebrow').textContent = sec.familyLabel
   document.getElementById('p-title').textContent = sec.title
   document.getElementById('p-role').textContent = sec.familyRole
   document.getElementById('p-body').innerHTML = sec.body
   panel.classList.add('open')
   hint.style.opacity = '0'
-  svg.classList.add('dim')
-  svg.querySelectorAll('.geno-node').forEach((g) =>
-    g.classList.toggle('active', g.dataset.id === id))
+  document.body.classList.add('labels-dim')
+  document.querySelectorAll('.region-label').forEach((el) =>
+    el.classList.toggle('active', el.dataset.id === id))
+  spawnPulses(id)
   history.replaceState(null, '', `#${id}`)
   document.getElementById('prev').disabled = idx === 0
   document.getElementById('next').disabled = idx === sections.length - 1
@@ -160,9 +335,11 @@ function openSection(id) {
 
 function closePanel() {
   panel.classList.remove('open')
-  svg.classList.remove('dim')
-  svg.querySelectorAll('.geno-node').forEach((g) => g.classList.remove('active'))
-  flyTo(HOME_VB, 1.0)
+  document.body.classList.remove('labels-dim')
+  document.querySelectorAll('.region-label').forEach((el) => el.classList.remove('active'))
+  clearPulses()
+  flyTo(CAM_HOME, TARGET_HOME, 1.4)
+  controls.autoRotate = true
   hint.style.opacity = ''
   history.replaceState(null, '', location.pathname)
   current = -1
@@ -172,9 +349,38 @@ document.getElementById('prev').addEventListener('click', () => current > 0 && o
 document.getElementById('next').addEventListener('click', () => current < sections.length - 1 && openSection(sections[current + 1].id))
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && current !== -1) closePanel() })
 
-// ---------- intro ----------
-document.getElementById('enter').addEventListener('click', () => {
-  document.getElementById('intro').classList.add('hidden')
-  const id = location.hash.slice(1)
-  if (NODES[id]) setTimeout(() => openSection(id), 1200)
+// click hotspots via raycast
+const ray = new THREE.Raycaster()
+const mouse = new THREE.Vector2()
+renderer.domElement.addEventListener('click', (e) => {
+  mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1)
+  ray.setFromCamera(mouse, camera)
+  const hit = ray.intersectObjects(hotspots, false)[0]
+  if (hit) openSection(hit.object.userData.id)
+})
+
+// ---------- loop ----------
+window.__dbg = { scene, camera, renderer, familyGroup }
+const clock = new THREE.Clock()
+function animate() {
+  requestAnimationFrame(animate)
+  const dt = clock.getDelta()
+  stepTween(dt)
+  controls.update()
+  const motes = scene.getObjectByName('motes')
+  if (motes) motes.rotation.y += dt * 0.015
+  for (const p of activePulses) {
+    p.t = (p.t + dt * p.speed) % 1
+    p.mesh.position.copy(p.curve.getPointAt(p.t))
+  }
+  renderer.render(scene, camera)
+  labelRenderer.render(scene, camera)
+}
+animate()
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight
+  camera.updateProjectionMatrix()
+  renderer.setSize(innerWidth, innerHeight)
+  labelRenderer.setSize(innerWidth, innerHeight)
 })
